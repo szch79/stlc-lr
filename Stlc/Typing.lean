@@ -82,59 +82,91 @@ Yet, proving it for the introduction is not as handy.
 
 The cofinite rule is a compromise between the existential rule and the
 universal rule.
+
+The reason why I don't want to use the cofinite rule is because it forces the
+context well-formedness to be admissible, instead of in the definition.  The
+cofinite rule pushes obligation of proving that x ∉ dom Γ to outside,
+therefore we are not able to show well-formedness of the extended context.
 -/
-inductive typing : Cx → Tm → Ty → Prop where
-  | T : ok Γ → typing Γ .T .bool
-  | F : ok Γ → typing Γ .F .bool
-  | var : ok Γ → (x ∶ τ) ∈ Γ → typing Γ (.fvar x) τ
+inductive typing : Cx_wf → Tm → Ty → Prop where
+  | T : typing Γ .T .bool
+  | F : typing Γ .F .bool
+  | var : (x ∶ τ) ∈ Γ.1 → typing Γ (.fvar x) τ
   | app : typing Γ t₁ (.arr τ₁ τ₂) → typing Γ t₂ τ₁ → typing Γ (.app t₁ t₂) τ₂
-  | abs : ∀ L : Finset ℕ,
-      (∀ x ∉ L, typing ((x ∶ τ₁) :: Γ) (v_open₀ x t) τ₂) →
+  -- This is actually the universal rule, with some changes to make proofs easier.
+  | abs {Γ : Cx_wf} : (∀ x : ℕ, (h : x ∉ dom Γ ∧ x ∉ fv t) →
+      typing ⟨(x ∶ τ₁) :: Γ, ok.cons Γ.2 h.1⟩ (v_open₀ x t) τ₂) →
       typing Γ (.abs τ₁ t) (.arr τ₁ τ₂)
   | ite : typing Γ t₁ .bool → typing Γ t₂ τ → typing Γ t₃ τ →
       typing Γ (.ite t₁ t₂ t₃) τ
 
--- inductive typing : Cx_wf → Tm → Ty → Prop where
---   | T : typing Γ .T .bool
---   | F : typing Γ .F .bool
---   | var : (x ∶ τ) ∈ Γ.1 → typing Γ (.fvar x) τ
+-- The cofinite definition
+-- inductive typing : Cx → Tm → Ty → Prop where
+--   | T : ok Γ → typing Γ .T .bool
+--   | F : ok Γ → typing Γ .F .bool
+--   | var : ok Γ → (x ∶ τ) ∈ Γ → typing Γ (.fvar x) τ
 --   | app : typing Γ t₁ (.arr τ₁ τ₂) → typing Γ t₂ τ₁ → typing Γ (.app t₁ t₂) τ₂
---   -- This is actually the universal rule, with some changes to make proofs easier.
---   | abs {Γ : Cx_wf} : ∀ (x : {x // x ∉ dom Γ}),
---       x.1 ∉ Tm.fv t →
---       typing ⟨(x ∶ τ₁) :: Γ, ok.cons Γ.2 x.2⟩ (Tm.v_open₀ x t) τ₂ →
+--   | abs : ∀ L : Finset ℕ,
+--       (∀ x ∉ L, typing ((x ∶ τ₁) :: Γ) (v_open₀ x t) τ₂) →
 --       typing Γ (.abs τ₁ t) (.arr τ₁ τ₂)
 --   | ite : typing Γ t₁ .bool → typing Γ t₂ τ → typing Γ t₃ τ →
 --       typing Γ (.ite t₁ t₂ t₃) τ
 
+
 notation Γ " ⊢ " t " : " τ => typing Γ t τ
 
-/--
+
+/-
+Note that this is only saying that `t` is well-formed, but it can definitely be
+an open term, since Γ need not be empty.
+-/
+lemma typing_regular : (Γ ⊢ t : τ) → lc t := by
+  intro h_ty
+  induction h_ty with
+  | T | F | var | app | ite =>
+    first | apply lc.T | apply lc.F | apply lc.var
+          | apply lc.app <;> assumption
+          | apply lc.ite <;> assumption
+  | abs _ ih =>
+    clear Γ t τ
+    rename_i t _ _ Γ _
+    apply lc_abs_iff_body.mpr
+    exists dom Γ ∪ fv t
+    intro x hx
+    obtain hx_and := Finset.notMem_union.mp hx
+    exact ih x hx_and
+
+
+/-
+This is the regularity lemma in the paper, based on the definition in which
+context well-formness is an admissible property of the typing judgment under
+the cofinite definition.
+
 The regularity lemma associated with this judgment states that whenever a typing
 relation “Γ ⊢ t : τ” holds, E is a well-formed environment and t is a locally
 closed term.  The proof of this lemma is straightforward by induction.
 (p. 20)
 -/
-lemma typing_regular : (Γ ⊢ t : τ) → ok Γ ∧ lc t := by
-  intro h_ty
-  induction h_ty with
-  | T | F | var
-  | app _ _ ih₁ ih₂ | ite _ _ _ ih₁ ih₂ ih₃ =>
-    constructor
-    · simp_all
-    · (first | apply lc.T | apply lc.F | apply lc.var
-             | apply lc.app ih₁.2 ih₂.2
-             | apply lc.ite ih₁.2 ih₂.2 ih₃.2)
-  | abs L h ih =>
-    constructor
-    · obtain ⟨x, hx⟩ := pick_fresh L
-      cases (ih x hx).1
-      assumption
-    · apply lc_abs_iff_body.mpr
-            ⟨L, by intro x hx; exact (ih x hx).2⟩
+-- lemma typing_regular : (Γ ⊢ t : τ) → ok Γ ∧ lc t := by
+--   intro h_ty
+--   induction h_ty with
+--   | T | F | var
+--   | app _ _ ih₁ ih₂ | ite _ _ _ ih₁ ih₂ ih₃ =>
+--     constructor
+--     · simp_all
+--     · (first | apply lc.T | apply lc.F | apply lc.var
+--              | apply lc.app ih₁.2 ih₂.2
+--              | apply lc.ite ih₁.2 ih₂.2 ih₃.2)
+--   | abs L h ih =>
+--     constructor
+--     · obtain ⟨x, hx⟩ := pick_fresh L
+--       cases (ih x hx).1
+--       assumption
+--     · apply lc_abs_iff_body.mpr
+--             ⟨L, by intro x hx; exact (ih x hx).2⟩
 
 
 /-! # Tests -/
 
 example : ⬝ ⊢ ⟪true⟫ : .bool := by
-  apply typing.T ok.nil
+  apply typing.T

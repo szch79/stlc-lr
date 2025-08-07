@@ -4,6 +4,7 @@ import Stlc.Typing
 import Stlc.Semantics
 import Stlc.OpenClosing
 import Stlc.MultiSubst
+import Stlc.Normalization
 
 open Tm
 open Ty
@@ -89,11 +90,11 @@ Well-Behaved Multi-Substitutions
          γ ∈ 𝒢⟦∅⟧ ≜ γ = ∅ₛ
   γ ∈ 𝒢⟦Γ, x : τ⟧ ≜ ∃ γ' v. γ = γ'[x ↦ v] ∧ γ' ∈ 𝒢⟦Γ⟧ ∧ v ∈ 𝒱⟦τ⟧
 
-With context well-formedness as presupposition.
+with context well-formedness as presupposition.
 -/
 @[simp]
 def Cx.G_rel : (Γ : Cx_wf) → Set (multi_subst Γ)
-  | ⟨[], _⟩ => { empty_multi_subst }
+  | ⟨[], _⟩ => { ∅ₛ }
   | ⟨(x ∶ τ) :: Γ', ok_Γ⟩ =>
     { γ | let temp : ok Γ' ∧ x ∉ dom Γ' := by
             cases ok_Γ with
@@ -101,21 +102,8 @@ def Cx.G_rel : (Γ : Cx_wf) → Set (multi_subst Γ)
           ∃ γ' v, γ = γ'[⟨x, temp.2⟩ ↦ v : τ]
             ∧ γ' ∈ G_rel ⟨Γ', temp.1⟩ ∧ v ∈ 𝒱⟦τ⟧ }
 
-def Cx.GG_rel : (Γ : Cx) → Set (multi_subst Γ)
-  | _ => sorry
-
 notation "𝒢⟦" Γ "⟧" => G_rel Γ
 
--- @[simp]
--- def Cx.G_rel : (Γ : Cx_wf) → (γ : multi_subst Γ) → Prop
---   | ⟨[], _⟩, γ => γ = ∅ₛ
---   | ⟨(x ∶ τ) :: Γ', ok_Γ⟩, γ =>
---     have ⟨ok_Γ', x_notin_Γ'⟩ : ok Γ' ∧ x ∉ dom Γ' := by
---       cases ok_Γ with
---       | cons h₁ h₂ => exact ⟨h₁, h₂⟩
---     ∃ (γ' : multi_subst ⟨Γ', ok_Γ'⟩), ∃ v, γ = γ'[⟨x, x_notin_Γ'⟩ ↦ v : τ]
---      ∧ τ.V_rel v
---      ∧ G_rel ⟨Γ', ok_Γ'⟩ γ'
 
 /--
 A term that is in the V relation (meaning that it is a well-behaved value)
@@ -146,39 +134,6 @@ Semantic Type Safety of Open Terms
 def stsot (Γ : Cx_wf) (t : Tm) (τ : Ty) : Prop :=
   ∀ γ, γ ∈ 𝒢⟦Γ⟧ → γ̂(t) ∈ ℰ⟦τ⟧
 notation Γ " ⊨ " t " : " τ => stsot Γ t τ
-
-
-/-
-Note that this is only saying that `t` is well-formed, but it can definitely be
-an open term, since Γ need not be empty.
--/
--- lemma typing_regular : (Γ ⊢ t : τ) → lc t := sorry
-
-/--
-The definition of E relation
-
-  { t | ∀ t', (t ⟶* t' ∧ irred t') → t' ∈ τ.V_rel }
-
-only implies that for t ∈ ℰ⟦τ⟧, then if such t' exists, it has the following
-property.  However, we are not guaranteed that such t' must exist, and therefore
-we are not able to destruct the universal quantification in the inductive cases
-of the type safety proof.
-
-Meaning that, we need the strong normalization theorem to get the existence of
-such a t'.  The way Josh defines his E relation is clever and has the
-information baked in:
-
-```
-def Ty.erel (t : Ty) (e : Tm 0) :=
-  ∃ res,
-    t.vrel res ∧ e.eval res
-```
-
-He directly asserts the existence of such a result, for a `Tm 0` term (i.e.,
-closed term).
--/
-theorem normalization : (⬝ ⊢ t : τ) → ∃ v, t ⟶* v ∧ value v := by
-  sorry -- Out of scope, not gonna prove it :)
 
 lemma value_irred : value t → irred t := by
   intro h_val
@@ -272,92 +227,47 @@ lemma G_rel_subst_value :
           contradiction
       simp [h_x_neq_x']
 
--- typing-abs-intro:
-
--- x ∈ ̸ fv(t) ∪ dom(E) { E, x : T 1 ⊢ t x : T2
-
--- ⇒ → T
-
-lemma typing_abs_intro :
-  (x ∉ fv t ∪ dom Γ ∧
-   ((x ∶ τ₁) :: Γ) ⊢ (v_open₀ x t) : τ₂) →
-  Γ ⊢ (.abs τ₁ t) : (.arr τ₁ τ₂) := by
-  rintro ⟨h_ex_x, h_ty_body⟩
-
-  sorry
-
 /--
-REVIEW
-To prove this lemma, we might need to change the definition of TYPING-ABS
-back to the cofinite rule.
+REVIEW Very very stuck here.
 -/
 lemma V_rel_well_typed : t ∈ 𝒱⟦τ⟧ → ⬝ ⊢ t : τ := by
   intro h_t_vrel
-  induction τ with
+  cases τ with
   | bool =>
     simp at h_t_vrel
     cases h_t_vrel <;> {
       subst_eqs
       (first | apply typing.T | apply typing.F)
-      exact ok.nil
     }
   | arr τ₁ τ₂ =>
     unfold V_rel at h_t_vrel
-    simp [Set.mem_setOf_eq] at h_t_vrel
+    rw [Set.mem_setOf_eq] at h_t_vrel
     obtain ⟨h_lc, h_closed, b, h_eq, h⟩ := h_t_vrel
     subst h_eq
-    obtain ⟨x, hx⟩ := pick_fresh (fv b)
-    apply typing_abs_intro
-    constructor
-    · simp
-      exact hx
-    · have temp : body b := lc_abs_iff_body.mp h_lc
-      simp at temp
-      sorry
-
-  --   unfold V_rel at h_t_vrel
-  --   simp [Set.mem_setOf_eq] at h_t_vrel
-  --   obtain ⟨h_lc, h_closed, b, h_eq, h⟩ := h_t_vrel
-  --   subst h_eq
-  --   have x : {x // x ∉ dom ⬝} := by
-  --     -- obtain ⟨x, hx⟩ := pick_fresh ∅
-  --     sorry
-  --     -- obtain h := pick_fresh ∅
-  --     -- let x := Classical.choose h
-  --     -- have hx : x ∉ ∅ := Classical.choose_spec h
-
-
-  --     -- exact pick_fresh ∅
-  --     -- sorry
-  --   apply typing.abs x
-  --   · sorry
-  --   · sorry
-
-  --   -- Now the universal rule is hitting us back.
-
-  -- -- | abs {Γ : Cx_wf} : ∀ (x : {x // x ∉ dom Γ}),
-  -- --     x.1 ∉ Tm.fv t →
-  -- --     typing ⟨(x ∶ τ₁) :: Γ, ok.cons Γ.2 x.2⟩ (Tm.v_open₀ x t) τ₂ →
-  -- --     typing Γ (.abs τ₁ t) (.arr τ₁ τ₂)
-
-  --   -- sorry
+    apply typing.abs
+    rintro x h_x_notin_fv_b
+    -- The only information about `b`'s well-typedness is from `h`, which is
+    -- an E relation.  Therefore we also need to prove that E relation
+    -- indicates well-typedness as well, essentially.
+    sorry
 
 /--
 If a term is well-typed under context Γ, then the result from applying a well-
 behaved substitution of Γ to it should be well-typed under the empty typing
 context.
+
+REVIEW Very very stuck because `V_rel_well_typed` is stuck.
 -/
-lemma G_rel_subst_well_typed : (Γ ⊢ t : τ) →
+lemma G_rel_subst_well_typed : (h_ty : (Γ ⊢ t : τ)) →
   ∀ γ ∈ 𝒢⟦Γ⟧, ⬝ ⊢ γ̂(t) : τ := by
   intro h_ty γ h_γ_grel
   induction h_ty with
   | T | F =>
     rw [multi_subst_func]
     first | apply typing.T | apply typing.F
-    sorry
   | var h_pair_in_Γ =>
     clear Γ t τ
-    rename_i Γ x τ _
+    rename_i Γ x τ
     have h_subst_t_vrel := G_rel_subst_value h_γ_grel h_pair_in_Γ
     exact V_rel_well_typed h_subst_t_vrel
   | _ => sorry
@@ -402,13 +312,16 @@ lemma typing_closed : (Γ ⊢ t : τ) → fv t ⊆ dom Γ := by
   | ite _ _ _ ih₁ ih₂ ih₃ =>
     have := Finset.union_subset ih₁ ih₂
     exact Finset.union_subset this ih₃
-  | abs x h_x_notin_t h_ty_body ih =>
+  | abs h ih =>
     clear Γ t τ
     rename_i t τ₁ τ₂ Γ
     unfold fv
+    obtain ⟨x, hx⟩ := pick_fresh_class (dom Γ ∪ fv t)
+    obtain hx_and := Finset.notMem_union.mp hx
+    specialize ih x hx_and
 
     rw [dom] at ih
-    rw [←close_open_var h_x_notin_t]
+    rw [←close_open_var hx_and.2]
     rw [close_var_fv]
 
     intro y hy
@@ -497,13 +410,32 @@ lemma multi_subst_closed : closed t → γ̂(t) = t := by
     exact ⟨ih₁ h₁, ih₂ h₂, ih₃ h₃⟩
 
 lemma multi_subst_subst {Γ : Cx_wf} :
-  ∀ (γ : multi_subst Γ) (x : {x // x ∉ dom Γ.1}),
-    γ[x ↦ u : τ]̂(t) = γ̂([u//x.1](t)) := by
-  obtain ⟨v_Γ, p_Γ⟩ := Γ
-  rintro γ ⟨v_x, p_x⟩
+  ∀ (γ : multi_subst Γ) (x : {x // x ∉ dom Γ}), closed u →
+    γ[x ↦ u : τ]̂(t) = γ̂([u//x](t)) := by
+  obtain ⟨Γ_v, ok_Γ⟩ := Γ
+  rintro γ ⟨x, hx⟩
   induction t with
   | T | F | bvar => simp
-  | _ => sorry
+  | fvar y =>
+    intro h_closed
+    simp
+    by_cases h : x = y
+    · simp [h]
+      exact (multi_subst_closed h_closed).symm
+    · have h_neq : y ≠ x := fun h' => h h'.symm
+      simp [h, h_neq]
+  | abs _ _ ih =>
+    intro h_closed
+    simp
+    exact ih h_closed
+  | app _ _ ih₁ ih₂ =>
+    intro h_closed
+    simp
+    exact ⟨ih₁ h_closed, ih₂ h_closed⟩
+  | ite _ _ _ ih₁ ih₂ ih₃ =>
+    intro h_closed
+    simp
+    exact ⟨ih₁ h_closed, ih₂ h_closed, ih₃ h_closed⟩
 
 lemma V_rel_closed : t ∈ 𝒱⟦τ⟧ → closed t := by
   intro h
@@ -526,15 +458,19 @@ lemma subst_lemma {γ : multi_subst Γ} {x : {x // x ∉ dom Γ}} :
     simp_all [-v_open₀, -open₀, extend_empty_subst]
     apply subst_intro h_fresh
   | cons pair Γ_v' =>
+    have h_v_closed := (V_rel_closed h_v_vrel)
     have h_lhs : open₀ v γ̂(t) = γ̂(open₀ v t) := by
       rw [G_rel_multi_subst_open h_γ_grel]
       -- This line states that all assignment terms in a well-behaved multi-
       -- substitution are closed terms.  We are proving it for the new mapping
       -- value `v` here.
-      have : γ̂(v) = v := multi_subst_closed (V_rel_closed h_v_vrel)
+      have : γ̂(v) = v := multi_subst_closed h_v_closed
       rw [this]
     rw [h_lhs]
-    rw [multi_subst_subst]
+
+    have := multi_subst_subst (t := (v_open₀ x t)) (τ := τ) (u := v)
+                                   γ x h_v_closed
+    rw [this]
 
     have h_open_vopen := subst_intro h_fresh (u := v)
     exact congr_arg (multi_subst_func γ) h_open_vopen
@@ -601,7 +537,7 @@ lemma fundamental_property : (Γ ⊢ t : τ) → (Γ ⊨ t : τ) := by
     specialize (ih₁ γ h_γ_grel)
     specialize (ih₂ γ h_γ_grel)
     specialize (ih₃ γ h_γ_grel)
-    simp [-irred, -V_rel, -closed] at ih₁
+    simp only [E_rel, and_imp, Set.mem_setOf_eq] at ih₁
 
     have h_ty₁ : ⬝ ⊢ γ̂(t₁) : Ty.bool := G_rel_subst_well_typed h_syn₁ γ h_γ_grel
     obtain ⟨t₁', h_val_t₁'⟩ := normalization h_ty₁
@@ -622,7 +558,7 @@ lemma fundamental_property : (Γ ⊢ t : τ) → (Γ ⊨ t : τ) := by
       · rw [please_save_me_QAQ h_steps (t'' := t')]
         simp_all
 
-      have h_lc₁ := (typing_regular h_syn₁).1
+      have h_lc₁ := typing_regular h_syn₁
       have h_lc₂ := typing_regular h_syn₂
       have h_lc₃ := typing_regular h_syn₃
 
@@ -662,7 +598,7 @@ lemma fundamental_property : (Γ ⊢ t : τ) → (Γ ⊨ t : τ) := by
       subst this
       exact h_q
     exact G_rel_subst_value h_γ_grel h_x_in_Γ
-  | abs x h_x_notin_b h_syn_body ih =>
+  | abs h ih =>
     clear Γ t τ
     rename_i b τ₁ τ₂ Γ
 
@@ -682,13 +618,19 @@ lemma fundamental_property : (Γ ⊢ t : τ) → (Γ ⊨ t : τ) := by
         simp only [true_and]
         intro v h_v_vrel
 
-        rw [subst_lemma (τ := τ₁) (x := ⟨x.1, x.2⟩)
-                        ⟨h_γ_grel, h_x_notin_b, h_v_vrel⟩]
-        suffices h_q : γ[x ↦ v : τ₁] ∈ 𝒢⟦⟨(x.1, τ₁) :: Γ.1, ok.cons Γ.2 x.2⟩⟧
-        · exact ih γ[x ↦ v : τ₁] h_q
+        obtain ⟨x, hx⟩ := pick_fresh_class (dom Γ ∪ fv b)
+        obtain hx_and := Finset.notMem_union.mp hx
+
+        rw [subst_lemma (τ := τ₁) (x := ⟨x, hx_and.1⟩)
+                        ⟨h_γ_grel, hx_and.2, h_v_vrel⟩]
+        suffices h_q : γ[⟨x, hx_and.1⟩ ↦ v : τ₁] ∈ 𝒢⟦⟨(x, τ₁) :: Γ.1, ok.cons Γ.2 hx_and.1⟩⟧
+        · apply ih
+          · exact h_q
+          · exact hx_and
         simp only [G_rel, Set.mem_setOf_eq]
         exists γ; exists v
-  | app => sorry
+  | app =>
+    sorry
 
 /--
 Lemma A (Corollary of Fundamental Property)

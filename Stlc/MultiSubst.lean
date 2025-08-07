@@ -107,7 +107,7 @@ notation:max γ "[" x " ↦ " u " : " τ "]" => extend_multi_subst γ u x τ
 
 
 @[simp]
-def empty_multi_subst : multi_subst ⟨⬝, ok.nil⟩ :=
+def empty_multi_subst : multi_subst ⬝ :=
   fun ⟨x, h⟩ => absurd h (Finset.notMem_empty x)
 
 notation "∅ₛ" => empty_multi_subst
@@ -157,7 +157,7 @@ lemma multi_subst_lc (γ : multi_subst Γ) : lc t → lc (γ̂(t)) := by
 
 /-! # Tests -/
 
-example : multi_subst ⟨[], ok.nil⟩ = ((∅ : Finset ℕ) → Tm) := by
+example : multi_subst ⬝ = ((∅ : Finset ℕ) → Tm) := by
   simp
 
 example : ⟪#1⟫.multi_subst_func

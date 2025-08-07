@@ -39,7 +39,7 @@ abbrev Cx_wf := {Γ // ok Γ}
 
 @[simp] def empty_cx_wf : Cx_wf := ⟨[], ok.nil⟩
 
-notation "⬝" => []
+notation "⬝" => empty_cx_wf
 
 /--
 Context Lookup

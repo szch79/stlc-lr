@@ -305,6 +305,11 @@ lemma subst_close_var : x ≠ y ∧ y # u →
 lemma pick_fresh (L : Finset ℕ) : ∃ x, x ∉ L := by
   exact Finset.exists_notMem L
 
+noncomputable
+def pick_fresh_class (L : Finset ℕ) : {x // x ∉ L} := by
+  have h := pick_fresh L
+  exact ⟨Classical.choose h, Classical.choose_spec h⟩
+
 /--
 Substitution for a fresh name behaves as the identity function. (p. 10)
 -/
