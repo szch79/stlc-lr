@@ -315,7 +315,7 @@ lemma typing_closed : (Γ ⊢ t : τ) → fv t ⊆ dom Γ := by
     clear Γ t τ
     rename_i t τ₁ τ₂ Γ
     unfold fv
-    obtain ⟨x, hx⟩ := pick_fresh_constr (dom Γ ∪ fv t)
+    obtain ⟨x, hx⟩ := pick_fresh (dom Γ ∪ fv t)
     obtain hx_and := Finset.notMem_union.mp hx
     specialize ih x hx_and
 
@@ -464,8 +464,7 @@ lemma subst_lemma {γ : multi_subst Γ} {x : {x // x ∉ dom Γ}} :
 /--
 In the Rocq artifact, this is named `fv_open`, but I don't like the name.
 -/
-lemma open_fv : ∀ u t, fv (open₀ u t) ⊆ fv u ∪ fv t := by
-  intro u t
+lemma open_fv : fv (open₀ u t) ⊆ fv u ∪ fv t := by
   unfold open₀
   generalize 0 = k
   induction t generalizing k with
@@ -674,13 +673,12 @@ def make_V0 : (τ : Ty) → ∃ t, t ∈ 𝒱⟦τ⟧ ∧ closed t
     constructor
     · simp [-irred, -open₀]
       constructor
-      · apply lc.abs
-        · intro x hx
-          simp
-          have := var_open_rec_lc (x := x) h_lc_b 0
-          rw [this]
-          assumption
-        · exists ∅
+      · apply lc.abs (L := ∅)
+        intro x hx
+        simp
+        have := var_open_rec_lc (x := x) h_lc_b 0
+        rw [this]
+        assumption
       · intro v h_v_vrel h_closed_v t' h_mstep_b h_irred
         have := open_rec_lc (v := v) h_lc_b 0
         simp [this] at h_mstep_b
@@ -735,7 +733,7 @@ lemma G_rel_multi_subst_fv : (Γ ⊢ t : τ) →
     clear Γ t τ
     rename_i t τ₁ τ₂ Γ
     simp
-    obtain ⟨x, hx⟩ := pick_fresh_constr (dom Γ ∪ fv t)
+    obtain ⟨x, hx⟩ := pick_fresh (dom Γ ∪ fv t)
     obtain hx_and := Finset.notMem_union.mp hx
 
     -- This is what I don't like about the proof, feels disconnected from
@@ -988,7 +986,7 @@ lemma cbv_preserves_closed : closed t ∧ (t ⟶ t') → closed t' := by
     rename_i b u _
     simp only [fv, closed] at h_closed ⊢
     rw [Finset.union_comm] at h_closed
-    have := open_fv u b
+    have := open_fv (u := u) (t := b)
     rw [h_closed] at this
     simpa
   | app_1 _ _ ih | app_2 _ _ ih =>
@@ -1086,7 +1084,7 @@ lemma fundamental_property : (Γ ⊢ t : τ) → (Γ ⊨ t : τ) := by
     clear Γ t τ
     rename_i b τ₁ τ₂ Γ
 
-    obtain ⟨x, hx⟩ := pick_fresh_constr (dom Γ ∪ fv b)
+    obtain ⟨x, hx⟩ := pick_fresh (dom Γ ∪ fv b)
     obtain ⟨hx_notin_dom_Γ, hx_notin_fv_b⟩  := Finset.notMem_union.mp hx
 
     simp only [E_rel, Set.mem_setOf_eq, multi_subst_func]

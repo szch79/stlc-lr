@@ -207,7 +207,6 @@ lemma lc_at_to_lc : lc_at 0 t → lc t := by
   | T => apply lc.T
   | F => apply lc.F
   | abs _ t ih =>
-    -- A bit wierd to me: it seems that any instantiation of L works?
     apply lc.abs (L := ∅)
     intro x
     simp [v_open₀]
@@ -286,13 +285,40 @@ infix:65 " # " => fresh_in
 
 @[simp] def closed (t : Tm) : Prop := fv t = ∅
 
-lemma open_var_fv : ∀ x t, fv (v_open₀ x t) ⊆ fv t ∪ {x} := by
+lemma open_var_fv : fv (v_open₀ x t) ⊆ fv t ∪ {x} := by
   sorry
 
 lemma close_var_fv : fv (v_close₀ x t) = fv t \ {x} := by
-  sorry
+  rw [v_close₀]
+  generalize 0 = k
+  induction t generalizing k with
+  | T | F | bvar => simp
+  | fvar y =>
+    simp
+    split_ifs with h
+    · simp [h]
+    · have : x ∉ ({y} : Finset ℕ) := by
+        simp
+        assumption
+      exact (Finset.sdiff_eq_self_iff_disjoint.mpr
+              (Finset.disjoint_singleton_right.mpr this)).symm
+  | abs _ b ih =>
+    simp
+    exact ih (k + 1)
+  | app _ _ ih₁ ih₂
+  | ite _ _ _ ih₁ ih₂ ih₃ =>
+    have ih₁' := ih₁ k
+    have ih₂' := ih₂ k
+    try have ih₃' := ih₃ k
+    simp
+    first | rw [ih₁', ih₂', ih₃']
+          | rw [ih₁', ih₂']
+    ext z
+    simp
+    tauto
 
 lemma subst_lc : lc t ∧ lc u → lc (subst u x t) := by
+  -- needed
   sorry
 
 lemma subst_body : body t ∧ lc u → body (subst u x t) := sorry
@@ -420,14 +446,53 @@ variable opening, we have to prove this lemma manually.
 -/
 lemma var_opening_eq_opening : var_opening k x t = opening k (.fvar x) t := by
   -- Need stronger IH for the abs case.
-  revert k
-  induction t with
+  induction t generalizing k with
   | _ => simp_all
 
+lemma subst_intro : x # t → open₀ u t = subst u x (v_open₀ x t) := by
+  intro hx_fresh_t
+  rw [open₀, v_open₀]
+  generalize 0 = k
+  induction t generalizing k with
+  | T | F => trivial
+  | bvar =>
+    rw [opening, var_opening]
+    split_ifs <;> simp
+  | fvar =>
+    rw [opening, var_opening, subst]
+    simp at hx_fresh_t ⊢
+    intro
+    contradiction
+  | abs _ b ih =>
+    rw [opening, var_opening, subst]
+    simp
+    exact ih hx_fresh_t (k + 1)
+  | app _ _ ih₁ ih₂ =>
+    rw [opening, var_opening, subst]
+    simp at hx_fresh_t ⊢
+    constructor
+    · exact ih₁ hx_fresh_t.1 k
+    · exact ih₂ hx_fresh_t.2 k
+  | ite _ _ _ ih₁ ih₂ ih₃ =>
+    rw [opening, var_opening, subst]
+    simp at hx_fresh_t ⊢
+    refine ⟨?_, ?_, ?_⟩
+    · exact ih₁ hx_fresh_t.1 k
+    · exact ih₂ hx_fresh_t.2.1 k
+    · exact ih₃ hx_fresh_t.2.2 k
 
-lemma open_lc : body t ∧ lc u → lc (open₀ u t) := sorry
-
-lemma subst_intro : x # t → open₀ u t = subst u x (v_open₀ x t) := sorry
+lemma open_lc : body t ∧ lc u → lc (open₀ u t) := by
+  intro ⟨h_body_t, h_lc_u⟩
+  rw [body] at h_body_t
+  have ⟨L, h_L⟩ := h_body_t
+  have ⟨x, hx⟩ := pick_fresh (L ∪ fv t)
+  have hx_and := Finset.notMem_union.mp hx
+  have := subst_intro (u := u) hx_and.2
+  rw [this]
+  apply subst_lc
+  constructor
+  · exact h_L x hx_and.1
+  · assumption
 
 /--
 Auxiliary lemma for proving `open_rec_lc`.
@@ -475,8 +540,9 @@ lemma open_rec_lc : lc u → ∀ k, opening k v u = u := by
     obtain ⟨x, hx⟩ := Finset.exists_notMem L
     apply open_rec_lc_ind (j := 0) (v := (.fvar x))
     · apply Nat.succ_ne_zero
-    · simp [v_open₀, var_opening_eq_opening] at ih
-      exact ih x hx (k+1)
+    · rw [v_open₀] at ih
+      simp only [var_opening_eq_opening] at ih
+      exact ih x hx (k + 1)
 
 /--
 Substitution distributes over opening. (p. 12)

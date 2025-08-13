@@ -829,7 +829,7 @@ lemma fundamental_property : (Γ ⊢ t : τ) → (Γ ⊨ t : τ) := by
       have temp := typing_closed this
       have := context_extend_dom (Γ := Γ) (τ := τ₁) x hx_notin_dom_Γ
       rw [this] at temp
-      have := open_var_fv x b
+      have := open_var_fv (x := x) (t := b)
       sorry
 
     simp only [E_rel, Set.mem_setOf_eq, multi_subst_func]
