@@ -80,6 +80,9 @@ name.
 This form is convenient as an elimination form, since its assumption is strong.
 Yet, proving it for the introduction is not as handy.
 
+∀ x ∉ L    Γ, x : τ₁ ⊢ tˣ : τ₂
+------------------------------  TYPING-ABS
+      Γ ⊢ abs t : τ₁ → τ₂
 The cofinite rule is a compromise between the existential rule and the
 universal rule.
 
@@ -136,6 +139,20 @@ lemma typing_regular : (Γ ⊢ t : τ) → lc t := by
     obtain hx_and := Finset.notMem_union.mp hx
     exact ih x hx_and
 
+-- lemma typing_subst' : {Γ Δ : Cx_wf} {x : {x // x ∉ dom Γ}} :
+--   (⟨Δ ++ (x ∶ τ') :: Γ, ok.cons Γ.2 x.2⟩)
+
+
+/--
+Substitution lemma of preservartion.  (ch. 6.2 Substitution Lemma for λ⟶).
+-/
+lemma typing_subst {Γ : Cx_wf} {x : {x // x ∉ dom Γ}} :
+  (⟨(x ∶ τ') :: Γ, ok.cons Γ.2 x.2⟩ ⊢ t : τ) ∧ (Γ ⊢ v : τ') →
+  Γ ⊢ [v // x](t) : τ := by
+  intro ⟨h_syn_t, h_syn_v⟩
+
+  sorry
+
 
 /-
 This is the regularity lemma in the paper, based on the definition in which
@@ -159,7 +176,7 @@ closed term.  The proof of this lemma is straightforward by induction.
 --              | apply lc.ite ih₁.2 ih₂.2 ih₃.2)
 --   | abs L h ih =>
 --     constructor
---     · obtain ⟨x, hx⟩ := pick_fresh L
+--     · obtain ⟨x, hx⟩ := pick_fresh_constr L
 --       cases (ih x hx).1
 --       assumption
 --     · apply lc_abs_iff_body.mpr

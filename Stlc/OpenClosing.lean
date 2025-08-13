@@ -286,7 +286,7 @@ infix:65 " # " => fresh_in
 
 @[simp] def closed (t : Tm) : Prop := fv t = ∅
 
-lemma open_var_fv : fv (v_open₀ x t) ⊆ fv t ∪ {x} := by
+lemma open_var_fv : ∀ x t, fv (v_open₀ x t) ⊆ fv t ∪ {x} := by
   sorry
 
 lemma close_var_fv : fv (v_close₀ x t) = fv t \ {x} := by
@@ -310,6 +310,11 @@ def pick_fresh_class (L : Finset ℕ) : {x // x ∉ L} := by
   have h := pick_fresh L
   exact ⟨Classical.choose h, Classical.choose_spec h⟩
 
+def pick_fresh_constr (L : Finset ℕ) : {x // x ∉ L} := by
+  have h_ex := pick_fresh L
+  have x := Nat.findX h_ex
+  exact ⟨x.1, x.2.1⟩
+
 /--
 Substitution for a fresh name behaves as the identity function. (p. 10)
 -/
@@ -326,8 +331,7 @@ lemma close_open_var : x # t → v_close₀ x (v_open₀ x t) = t := by
   -- We need a stronger IH for the abs case, so generalize it from 0 to ∀ k : ℕ.
   unfold v_close₀ v_open₀
   generalize 0 = k
-  revert k
-  induction t with
+  induction t generalizing k with
   | T | F | fvar | app | abs | ite => simp_all
   | bvar i =>
     intro k; simp
@@ -337,15 +341,13 @@ lemma open_close_var : lc t → v_open₀ x (v_close₀ x t) = t := by
   intro h_lc
   unfold v_close₀ v_open₀
   generalize 0 = k
-  revert k
-  induction h_lc with
+  induction h_lc generalizing k with
   | T | F => simp
   | var =>
     intros
     unfold var_closing
     split_ifs <;> simp_all
   | abs L h_lc ih =>
-    intro k
     simp_all
     sorry
   | _ => sorry
@@ -433,31 +435,28 @@ Auxiliary lemma for proving `open_rec_lc`.
 The Rocq aritifact proved the following:
   i ≠ j ∧ {i → u} ({j → v} t) = {j → v} t ⇒ ({i → u} t) = t
 
-But the paper used this form:
+But the paper used this form (which is actually wrong):
   i ≠ j ∧ {i → u} ({j → v} t) = {i → u} t ⇒ ({i → u} t) = t
 -/
 lemma open_rec_lc_ind : i ≠ j →
   opening i u (opening j v t) = opening j v t  → opening i u t = t := by
     -- Need stronger IH for the abs case.
-    revert i j
-    induction t with
+    induction t generalizing i j with
     | T | F | fvar => simp
     | bvar _ =>
-      intro _ _ _ h_eq
+      intro _ h_eq
       simp only [opening, ite_eq_right_iff] at h_eq ⊢
-      split_ifs at h_eq
-      · intros; simp_all
-      · simp_all
+      split_ifs at h_eq <;> try intros; simp_all
     | abs _ b ih =>
       simp
-      intro _ _ h_nq h_eq
+      intro h_nq h_eq
       exact (ih (Iff.mpr Nat.succ_ne_succ h_nq) h_eq)
     | app _ _ ih₁ ih₂ =>
-      intro _ _ h_nq h_eq
+      intro h_nq h_eq
       simp_all
       exact ⟨ih₁ h_nq h_eq.1, ih₂ h_nq h_eq.2⟩
     | ite _ _ _ ih₁ ih₂ ih₃ =>
-      intro _ _ h_nq h_eq
+      intro h_nq h_eq
       simp_all
       exact ⟨ih₁ h_nq h_eq.1, ih₂ h_nq h_eq.2.1, ih₃ h_nq h_eq.2.2⟩
 
@@ -488,14 +487,13 @@ lemma subst_open :
   lc u → subst u x (open₀ v t) = open₀ (subst u x v) (subst u x t) := by
   unfold open₀
   generalize 0 = k
-  revert k
-  induction t with
+  induction t generalizing k with
   | T | F | app | ite | abs => simp_all
   | bvar i => simp; intros; split <;> simp
   | fvar y =>
     simp only [subst, opening]
     split
-    · intro k h_lc
+    · intro h_lc
       rw [open_rec_lc h_lc k]
     · simp
 

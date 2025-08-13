@@ -45,6 +45,13 @@ def Tm.subst (u : Tm) (x : ℕ) : Tm → Tm
 
 notation "[" u "//" x "](" t ")" => Tm.subst u x t
 
+@[simp]
+def Tm.size : Tm → ℕ
+  | .T | .F | .bvar _ | .fvar _ => 1
+  | .app t₁ t₂ => 1 + size t₁ + size t₂
+  | .abs _ t => 1 + size t
+  | .ite t₁ t₂ t₃ => 1 + size t₁ + size t₂ + size t₃
+
 
 /-! # STLC DSL -/
 

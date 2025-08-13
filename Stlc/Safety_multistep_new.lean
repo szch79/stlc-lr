@@ -55,7 +55,12 @@ it is admissible from `cbv_star_regular`.
 -/
 @[simp]
 def Ty.E_rel (τ : Ty) : Set Tm :=
-  { t | ∀ t', closed t ∧ (t ⟶* t' ∧ irred t') → t' ∈ τ.V_rel }
+  { t |
+          (⬝ ⊢ t : τ) ∧
+        ∀ t',
+          -- Closedness admissible from well-typedness
+          (-- closed t ∧
+          t ⟶* t' ∧ irred t') → t' ∈ τ.V_rel }
 
 /-
 Well-Behaved Values
@@ -74,9 +79,10 @@ of `V_rel_value`.
 def Ty.V_rel : Ty → Set Tm
   | .bool => { ⟪ true ⟫, ⟪ false ⟫ }
   | .arr τ₁ τ₂ =>
-    { t | lc t ∧ closed t ∧
-          ∃ t', (t = .abs τ₁ t') ∧
-            ∀ v, v ∈ τ₁.V_rel → (open₀ v t') ∈ τ₂.E_rel }
+    { t | --lc t ∧ closed t ∧
+          (⬝ ⊢ t : .arr τ₁ τ₂) ∧
+          ∃ b, (t = .abs τ₁ b) ∧
+            ∀ v, v ∈ τ₁.V_rel → (open₀ v b) ∈ τ₂.E_rel }
 
 end
 
@@ -117,7 +123,8 @@ lemma V_rel_value : t ∈ 𝒱⟦τ⟧ → value t := by
     rcases h with rfl | rfl <;> constructor
   | arr τ₁ τ₂ ih₁ ih₂ =>
     unfold V_rel at h
-    obtain ⟨h_lc_t, _, t', h_eq_abs, h_vrel⟩ := h
+    obtain ⟨h_syn, t', h_eq_abs, h_vrel⟩ := h
+    have h_lc_t := typing_regular h_syn
     rw [h_eq_abs] at h_lc_t ⊢
     apply value.abs
     rwa [lc_abs_iff_body] at h_lc_t
@@ -140,14 +147,14 @@ lemma value_irred : value t → irred t := by
   cases h_val <;> {
     unfold irred
     intro ⟨t', h_step⟩
-    cases h_step
+    nomatch h_step
   }
 
 lemma irred_reds_refl : irred t → t ⟶* t' → t = t' := by
-  intro h_irred h_steps
-  cases h_steps with
+  intro h_irred h_mstep
+  cases h_mstep with
   | refl => trivial
-  | trans h_step h_steps =>
+  | trans h_step h_mstep =>
     rename_i t'
     exfalso
     apply h_irred
@@ -165,17 +172,17 @@ Need this lemma to rewrite proof goals for "stepping".
 -/
 lemma please_save_me_QAQ : (t ⟶* t') →
   (t ⟶* t'' ∧ irred t'' ↔ (t' ⟶* t'' ∧ irred t'')) := by
-  intro h_steps₁
+  intro h_mstep₁
   constructor
-  · rintro ⟨h_steps₂, h_irred⟩
-    obtain ⟨res, ⟨h_res₁, h_res₂⟩⟩ := beta_confluence ⟨h_steps₁, h_steps₂⟩
+  · intro ⟨h_mstep₂, h_irred⟩
+    obtain ⟨res, ⟨h_res₁, h_res₂⟩⟩ := beta_confluence ⟨h_mstep₁, h_mstep₂⟩
     suffices h_q : t'' = res
     · subst h_q
       constructor <;> assumption
     · apply irred_reds_refl h_irred h_res₂
-  · intro ⟨h_steps₂, h_irred⟩
+  · intro ⟨h_mstep₂, h_irred⟩
     constructor
-    · apply reds_trans ⟨h_steps₁, h_steps₂⟩
+    · apply reds_trans ⟨h_mstep₁, h_mstep₂⟩
     · assumption
 
 
@@ -184,7 +191,7 @@ lemma please_save_me_QAQ : (t ⟶* t') →
 lemma pair_in_context_dom  : (x, τ) ∈ Γ → x ∈ dom Γ := by
   intro h_in_Γ
   induction Γ with
-  | nil => cases h_in_Γ
+  | nil => nomatch h_in_Γ
   | cons pair Γ' ih =>
     cases h_in_Γ with
     | head => simp
@@ -194,13 +201,13 @@ lemma pair_in_context_dom  : (x, τ) ∈ Γ → x ∈ dom Γ := by
       exact ih h_in_Γ'
 
 lemma G_rel_subst_value :
-  γ ∈ 𝒢⟦Γ⟧ → (x ∶ τ) ∈ Γ.val → γ̂(.fvar x) ∈ 𝒱⟦τ⟧ := by
-  intro h_γ_grel h_x_in_Γ
+  ∀ γ ∈ 𝒢⟦Γ⟧, (x ∶ τ) ∈ Γ.1 → γ̂(.fvar x) ∈ 𝒱⟦τ⟧ := by
+  intro γ h_γ_grel h_mem
   obtain ⟨Γ_v, ok_Γ⟩ := Γ
   induction Γ_v with
-  | nil => cases h_x_in_Γ
+  | nil => nomatch h_mem
   | cons pair Γ_v' ih =>
-    cases h_x_in_Γ with
+    cases h_mem with
     | head =>
       rw [G_rel, Set.mem_setOf_eq] at h_γ_grel
       obtain ⟨γ', v, h⟩ := h_γ_grel
@@ -215,7 +222,7 @@ lemma G_rel_subst_value :
         | cons h _ => exact h
       suffices h_q : γ̂(fvar x) = γ'̂(fvar x)
       · rw [h_q]
-        exact ih ok_Γ' h_γ'_grel h_x_in_Γ_v'
+        exact ih ok_Γ' γ' h_γ'_grel h_x_in_Γ_v'
 
       rw [h_extend]
       have h_x_neq_x' : x ≠ x' := by
@@ -226,51 +233,6 @@ lemma G_rel_subst_value :
           rw [h_x_eq_x'] at this
           contradiction
       simp [h_x_neq_x']
-
-/--
-REVIEW Very very stuck here.
--/
-lemma V_rel_well_typed : t ∈ 𝒱⟦τ⟧ → ⬝ ⊢ t : τ := by
-  intro h_t_vrel
-  cases τ with
-  | bool =>
-    simp at h_t_vrel
-    cases h_t_vrel <;> {
-      subst_eqs
-      (first | apply typing.T | apply typing.F)
-    }
-  | arr τ₁ τ₂ =>
-    unfold V_rel at h_t_vrel
-    rw [Set.mem_setOf_eq] at h_t_vrel
-    obtain ⟨h_lc, h_closed, b, h_eq, h⟩ := h_t_vrel
-    subst h_eq
-    apply typing.abs
-    rintro x h_x_notin_fv_b
-    -- The only information about `b`'s well-typedness is from `h`, which is
-    -- an E relation.  Therefore we also need to prove that E relation
-    -- indicates well-typedness as well, essentially.
-    sorry
-
-/--
-If a term is well-typed under context Γ, then the result from applying a well-
-behaved substitution of Γ to it should be well-typed under the empty typing
-context.
-
-REVIEW Very very stuck because `V_rel_well_typed` is stuck.
--/
-lemma G_rel_subst_well_typed : (h_ty : (Γ ⊢ t : τ)) →
-  ∀ γ ∈ 𝒢⟦Γ⟧, ⬝ ⊢ γ̂(t) : τ := by
-  intro h_ty γ h_γ_grel
-  induction h_ty with
-  | T | F =>
-    rw [multi_subst_func]
-    first | apply typing.T | apply typing.F
-  | var h_pair_in_Γ =>
-    clear Γ t τ
-    rename_i Γ x τ
-    have h_subst_t_vrel := G_rel_subst_value h_γ_grel h_pair_in_Γ
-    exact V_rel_well_typed h_subst_t_vrel
-  | _ => sorry
 
 lemma extend_empty_subst : ∅ₛ[x ↦ u : τ]̂(t) = [u//x](t) := by
   induction t with
@@ -316,8 +278,8 @@ lemma typing_closed : (Γ ⊢ t : τ) → fv t ⊆ dom Γ := by
     clear Γ t τ
     rename_i t τ₁ τ₂ Γ
     unfold fv
-    obtain ⟨x, hx⟩ := pick_fresh_class (dom Γ ∪ fv t)
-    obtain hx_and := Finset.notMem_union.mp hx
+    obtain ⟨x, hx⟩ := pick_fresh_constr (dom Γ ∪ fv t)
+    have hx_and := Finset.notMem_union.mp hx
     specialize ih x hx_and
 
     rw [dom] at ih
@@ -339,7 +301,7 @@ lemma G_rel_lc : γ ∈ 𝒢⟦Γ⟧ →
   obtain ⟨Γ_v, ok_Γ⟩ := Γ
   induction Γ_v with
   | nil =>
-    cases x.2
+    nomatch x.2
   | cons pair Γ_v' ih =>
     obtain ⟨y, τ'⟩ := pair
     rw [G_rel, Set.mem_setOf_eq] at h_γ_grel
@@ -409,11 +371,16 @@ lemma multi_subst_closed : closed t → γ̂(t) = t := by
     obtain ⟨h₁, h₂, h₃⟩ := h_closed
     exact ⟨ih₁ h₁, ih₂ h₂, ih₃ h₃⟩
 
+-- lemma typing_lookup : (Γ ⊢ fvar x : τ) → ((x ∶ τ) ∈ Γ.1) := by
+--   intro h_syn
+--   cases h_syn
+--   assumption
+
 lemma multi_subst_subst {Γ : Cx_wf} :
   ∀ (γ : multi_subst Γ) (x : {x // x ∉ dom Γ}), closed u →
     γ[x ↦ u : τ]̂(t) = γ̂([u//x](t)) := by
   obtain ⟨Γ_v, ok_Γ⟩ := Γ
-  rintro γ ⟨x, hx⟩
+  intro γ ⟨x, hx⟩
   induction t with
   | T | F | bvar => simp
   | fvar y =>
@@ -444,14 +411,14 @@ lemma V_rel_closed : t ∈ 𝒱⟦τ⟧ → closed t := by
     rw [V_rel] at h
     rcases h with rfl | rfl <;> trivial
   | arr τ₁ τ₂ ih₁ ih₂ =>
-    unfold V_rel at h
-    obtain ⟨_, h_closed, _, _⟩ := h
-    exact h_closed
+    simp only [V_rel, Set.mem_setOf_eq] at h
+    have := typing_closed h.1
+    simpa
 
 lemma subst_lemma {γ : multi_subst Γ} {x : {x // x ∉ dom Γ}} :
   γ ∈ 𝒢⟦Γ⟧ ∧ x # t ∧ v ∈ 𝒱⟦τ⟧ →
   open₀ v γ̂(t) = γ[x ↦ v : τ]̂(v_open₀ x t) := by
-  rintro ⟨h_γ_grel, h_fresh, h_v_vrel⟩
+  intro ⟨h_γ_grel, h_fresh, h_v_vrel⟩
   obtain ⟨Γ_v, ok_Γ⟩ := Γ
   cases Γ_v with
   | nil =>
@@ -475,13 +442,39 @@ lemma subst_lemma {γ : multi_subst Γ} {x : {x // x ∉ dom Γ}} :
     have h_open_vopen := subst_intro h_fresh (u := v)
     exact congr_arg (multi_subst_func γ) h_open_vopen
 
+/-
+In the Rocq artifact, this is named `fv_open`, but I don't like the name.
+-/
+-- lemma open_fv : fv (open₀ u t) ⊆ fv u ∪ fv t := by
+--   intro x
+--   unfold open₀
+--   generalize 0 = k
+--   induction t with
+--   | _ => sorry
+
+-- lemma open_term_closed : closed u ∧ closed t → closed (open₀ u t) := by
+--   intro ⟨h_closed_u, h_closed_t⟩
+--   have := open_fv (u := u) (t := t)
+--   simp_all
+
 
 /-! # Silly Lemmas Thanks to Small-Step Semantics -/
 
 lemma ite_reds : lc (.ite t₁ t₂ t₃) ∧ t₁ ⟶* t₁' →
   (.ite t₁ t₂ t₃) ⟶* (.ite t₁' t₂ t₃) := by
-  rintro ⟨h_lc, h_t₁_t₁'⟩
-  sorry
+  intro ⟨h_lc, h_t₁_t₁'⟩
+  induction h_t₁_t₁' with
+  | refl h =>
+    apply star.refl h_lc
+  | trans h₁ h₂ ih =>
+    clear t₁ t₁'
+    have h_lc_t' := (cbv_regular h₁).2
+    cases h_lc
+    rename_i _ h_lc_t₂ h_lc_t₃
+    have h_trans := ih (lc.ite h_lc_t' h_lc_t₂ h_lc_t₃)
+    have := by
+      exact Cbv.ite h₁ h_lc_t₂ h_lc_t₃
+    exact star.trans this h_trans
 
 lemma ite_reds_true : lc (.ite T t₂ t₃) →
   (.ite T t₂ t₃) ⟶* t₂ := by
@@ -507,6 +500,113 @@ lemma abs_reds : lc (.abs τ t) →
   apply star.refl
   assumption
 
+-- t --> t'    t' -->* t''
+-- -----------------------  BETA-STAR-HEAD
+--        t -->* t''
+
+--     body t   value u
+-- ------------------------  CBV-REDUCE
+-- app (abs t) u -->_cbv tᵘ
+-- body t → value u → Cbv (.app (.abs τ t) u) (open₀ u t)
+
+
+lemma app_reds : lc (.app f a) →
+  (f ⟶* lam) ∧ (lam = .abs τ b) →
+  (a ⟶* a') →
+  (.app f a) ⟶* open₀ a' b := by
+  intro h_lc ⟨h_f_steps, h_f_eq_lam_b⟩ h_a_steps
+  apply star.trans
+  ·
+    sorry
+  · sorry
+  · sorry
+
+lemma real_app_reds : lc (.app (.abs τ b) a) →
+  (.app (.abs τ b) a) ⟶* open₀ a b := by
+  sorry
+
+/-! # Cursed Lemmas -/
+
+lemma V_rel_well_typed : t ∈ 𝒱⟦τ⟧ → ⬝ ⊢ t : τ := by
+  intro h_t_vrel
+  cases τ with
+  | bool =>
+    simp at h_t_vrel
+    cases h_t_vrel <;> {
+      subst_eqs
+      (first | apply typing.T | apply typing.F)
+    }
+  | arr τ₁ τ₂ =>
+    simp only [V_rel, Set.mem_setOf_eq] at h_t_vrel
+    exact h_t_vrel.1
+
+/--
+This is a good evidence of "where is the preservation proof in semantic type
+soundness"?
+
+Here, we are proving that "substitution preserves typing" under the LR setup (
+the G relation).
+-/
+lemma G_rel_subst_well_typed : (h_syn : (Γ ⊢ t : τ)) →
+  ∀ γ ∈ 𝒢⟦Γ⟧, ⬝ ⊢ γ̂(t) : τ := by
+  intro h_syn γ h_γ_grel
+  have h_syn_copy := h_syn
+  induction h_syn with
+  | T | F =>
+    rw [multi_subst_func]
+    first | apply typing.T | apply typing.F
+  | var h =>
+    clear Γ t τ
+    rename_i Γ x τ
+    have := G_rel_subst_value γ h_γ_grel h
+    exact V_rel_well_typed this
+  | abs h ih =>
+    clear Γ t τ
+    rename_i b τ₁ τ₂ Γ
+    rw [multi_subst_func]
+    apply typing.abs
+    intro x' hx'
+    have ⟨x, hx⟩ := pick_fresh_constr (dom Γ ∪ fv b)
+    have hx_and := Finset.notMem_union.mp hx
+
+    have temp : (𝒱⟦τ₁⟧ : Set Tm).Nonempty := sorry
+    obtain ⟨v, hv⟩ := temp
+    have tt : ∃ v', v' ∈ 𝒱⟦τ₁⟧ := ⟨v, hv⟩
+    have v : {v // v ∈ 𝒱⟦τ₁⟧} := ⟨Classical.choose tt, Classical.choose_spec tt⟩
+
+    have h_closed_v : closed v := V_rel_closed v.2
+    let γ' := γ[⟨x, hx_and.1⟩ ↦ v : τ₁]
+    have : γ' ∈ 𝒢⟦⟨(x, τ₁) :: Γ.1, ok.cons Γ.2 hx_and.1⟩⟧ := by
+      simp only [G_rel, Set.mem_setOf_eq]
+      exists γ; exists v
+      constructor
+      · sorry
+      · constructor
+        · assumption
+        · exact v.2
+    have ih' := ih x hx_and γ' this (h x hx_and)
+    -- By renaming lemma of typing
+    have : x = x' := sorry
+    subst this
+
+    -- commutativity of multi-subst and var_opening
+    have : γ̂(v_open₀ x b) = v_open₀ x γ̂(b) := sorry
+    rw [←this]
+
+    have := multi_subst_subst γ ⟨x, hx_and.1⟩ h_closed_v (t := (v_open₀ x b)) (τ := τ₁)
+    rw [this] at ih'
+
+    sorry
+  | app h₁ h₂ ih₁ ih₂ =>
+    rw [multi_subst_func]
+    exact typing.app (ih₁ γ h_γ_grel h₁)
+                     (ih₂ γ h_γ_grel h₂)
+  | ite h₁ h₂ h₃ ih₁ ih₂ ih₃ =>
+    rw [multi_subst_func]
+    exact typing.ite (ih₁ γ h_γ_grel h₁)
+                     (ih₂ γ h_γ_grel h₂)
+                     (ih₃ γ h_γ_grel h₃)
+
 
 /--
 Lemma of Fundamental Property
@@ -519,15 +619,14 @@ lemma fundamental_property : (Γ ⊢ t : τ) → (Γ ⊨ t : τ) := by
   unfold stsot
   intro γ h_γ_grel
 
-  -- REVIEW very annoying nit: the Γ outside the induction remains alive and
-  -- shadows the real Γ we want to work on.  This forces me to have `clear Γ`
-  -- as the first line of all inductive cases.
   induction h_syn with
   | T | F =>
     first | rw [subst_T] | rw [subst_F]
-    unfold E_rel
-    rintro t' ⟨_, h_steps, _⟩
-    cases h_steps with
+    simp only [E_rel, Set.mem_setOf_eq]
+    constructor
+    first | exact typing.T | exact typing.F
+    intro t' ⟨h_mstep, _⟩
+    cases h_mstep with
     | refl => simp
     | trans => contradiction
   | ite h_syn₁ h_syn₂ h_syn₃ ih₁ ih₂ ih₃ =>
@@ -537,100 +636,127 @@ lemma fundamental_property : (Γ ⊢ t : τ) → (Γ ⊨ t : τ) := by
     specialize (ih₁ γ h_γ_grel)
     specialize (ih₂ γ h_γ_grel)
     specialize (ih₃ γ h_γ_grel)
-    simp only [E_rel, and_imp, Set.mem_setOf_eq] at ih₁
 
-    have h_ty₁ : ⬝ ⊢ γ̂(t₁) : Ty.bool := G_rel_subst_well_typed h_syn₁ γ h_γ_grel
-    obtain ⟨t₁', h_val_t₁'⟩ := normalization h_ty₁
-    have h_ty₂ : ⬝ ⊢ γ̂(t₂) : τ := G_rel_subst_well_typed h_syn₂ γ h_γ_grel
-    obtain ⟨t₂', h_val_t₂'⟩ := normalization h_ty₂
+    simp only [E_rel, Set.mem_setOf_eq] at ih₁ ih₂ ih₃ ⊢
+    have h_syn_subst := typing.ite ih₁.1 ih₂.1 ih₃.1
+    constructor
+    exact h_syn_subst
 
-    have h_closed_t₁ : closed γ̂(t₁) := by
-      have : fv γ̂(t₁) ⊆ dom ⬝ := typing_closed h_ty₁
-      simp_all
+    obtain ⟨t₁', h_mstep_t₁', h_val_t₁'⟩ := normalization ih₁.1
+    have h_t₁'_T_or_F := ih₁.2 t₁' ⟨h_mstep_t₁', (value_irred h_val_t₁')⟩
+    simp at h_t₁'_T_or_F
 
-    have h_t₁_T_or_F := ih₁ t₁' h_closed_t₁ h_val_t₁'.1 (value_irred h_val_t₁'.2)
-    simp at h_t₁_T_or_F
-    rcases h_t₁_T_or_F with h_t₁'_T | h_t₁'_F
-    · rw [h_t₁'_T] at h_val_t₁'
-      simp only [E_rel, multi_subst_func, Set.mem_setOf_eq]
-      intro t'
-      suffices h_steps : γ̂(t₁).ite γ̂(t₂) γ̂(t₃) ⟶* γ̂(t₂)
-      · rw [please_save_me_QAQ h_steps (t'' := t')]
+    intro t'
+    have h_subst_lc := typing_regular h_syn_subst
+    rcases h_t₁'_T_or_F with h_t₁'_T | h_t₁'_F
+    · rw [h_t₁'_T] at h_mstep_t₁'
+      simp only [multi_subst_func]
+      suffices h_subst_steps : γ̂(t₁).ite γ̂(t₂) γ̂(t₃) ⟶* γ̂(t₂)
+      · rw [please_save_me_QAQ h_subst_steps (t'' := t')]
         simp_all
 
-      have h_lc₁ := typing_regular h_syn₁
-      have h_lc₂ := typing_regular h_syn₂
-      have h_lc₃ := typing_regular h_syn₃
-
-      have h_γ_lc := multi_subst_lc γ (lc.ite h_lc₁ h_lc₂ h_lc₃)
-      have h_steps_g := ite_reds ⟨h_γ_lc, h_val_t₁'.1⟩
-      have h_steps_thn : T.ite γ̂(t₂) γ̂(t₃) ⟶* γ̂(t₂) :=
+      have h_mstep_g := ite_reds ⟨h_subst_lc, h_mstep_t₁'⟩
+      have h_mstep_thn : T.ite γ̂(t₂) γ̂(t₃) ⟶* γ̂(t₂) :=
         ite_reds_true (lc.ite lc.T
-                              (multi_subst_lc γ h_lc₂)
-                              (multi_subst_lc γ h_lc₃))
-      exact reds_trans ⟨h_steps_g, h_steps_thn⟩
-    · rw [h_t₁'_F] at h_val_t₁'
-      simp only [E_rel, multi_subst_func, Set.mem_setOf_eq]
-      intro t'
-      suffices h_steps : γ̂(t₁).ite γ̂(t₂) γ̂(t₃) ⟶* γ̂(t₃)
-      · rw [please_save_me_QAQ h_steps (t'' := t')]
+                              (typing_regular ih₂.1)
+                              (typing_regular ih₃.1))
+      exact reds_trans ⟨h_mstep_g, h_mstep_thn⟩
+    · rw [h_t₁'_F] at h_mstep_t₁'
+      simp only [multi_subst_func]
+      suffices h_subst_steps : γ̂(t₁).ite γ̂(t₂) γ̂(t₃) ⟶* γ̂(t₃)
+      · rw [please_save_me_QAQ h_subst_steps (t'' := t')]
         simp_all
 
-      have h_lc₁ := typing_regular h_syn₁
-      have h_lc₂ := typing_regular h_syn₂
-      have h_lc₃ := typing_regular h_syn₃
-
-      have h_γ_lc := multi_subst_lc γ (lc.ite h_lc₁ h_lc₂ h_lc₃)
-      have h_steps_g := ite_reds ⟨h_γ_lc, h_val_t₁'.1⟩
-
-      have h_steps_els : F.ite γ̂(t₂) γ̂(t₃) ⟶* γ̂(t₃) :=
+      have h_mstep_g := ite_reds ⟨h_subst_lc, h_mstep_t₁'⟩
+      have h_mstep_thn : F.ite γ̂(t₂) γ̂(t₃) ⟶* γ̂(t₃) :=
         ite_reds_false (lc.ite lc.F
-                              (multi_subst_lc γ h_lc₂)
-                              (multi_subst_lc γ h_lc₃))
-      exact reds_trans ⟨h_steps_g, h_steps_els⟩
+                               (typing_regular ih₂.1)
+                               (typing_regular ih₃.1))
+      exact reds_trans ⟨h_mstep_g, h_mstep_thn⟩
   | var h_x_in_Γ =>
     clear Γ t τ
     rename_i Γ x τ
     suffices h_q : γ̂(.fvar x) ∈ 𝒱⟦τ⟧
     · simp only [E_rel, Set.mem_setOf_eq]
-      rintro t' ⟨_, h_steps, _⟩
-      have := irred_reds_refl (V_rel_irred h_q) h_steps
+      constructor
+      exact V_rel_well_typed h_q
+      intro t' ⟨h_mstep, _⟩
+      have := irred_reds_refl (V_rel_irred h_q) h_mstep
       subst this
       exact h_q
-    exact G_rel_subst_value h_γ_grel h_x_in_Γ
+    exact G_rel_subst_value γ h_γ_grel h_x_in_Γ
   | abs h ih =>
     clear Γ t τ
     rename_i b τ₁ τ₂ Γ
 
-    simp [-irred, -V_rel, -and_imp]
-    rintro t' ⟨h_closed, h_steps, _⟩
+    simp only [E_rel, Set.mem_setOf_eq, multi_subst_func]
+    have h_syn_subst : ⬝ ⊢ γ̂(Tm.abs τ₁ b) : τ₁.arr τ₂ := by
+      have : Γ ⊢ Tm.abs τ₁ b : τ₁.arr τ₂ := by
+        exact typing.abs h
+      exact G_rel_subst_well_typed this γ h_γ_grel
+    rw [multi_subst_func] at h_syn_subst
+    constructor
+    exact h_syn_subst
 
-    have h_t'_eq_abs : t' = (.abs τ₁ γ̂(b)) := by
-      cases h_steps <;> trivial
-    subst h_t'_eq_abs
+    intro t' ⟨h_mstep, h_irred⟩
+    have : t' = (.abs τ₁ γ̂(b)) := by
+      cases h_mstep <;> trivial
+    subst this
 
     simp only [V_rel, Set.mem_setOf_eq]
-    constructor
-    · exact (cbv_star_regular h_steps).1
+    refine ⟨?_, ?_, ?_⟩
+    · exact h_syn_subst
+    · exact γ̂(b)
     · constructor
-      · exact h_closed
-      · exists γ̂(b)
-        simp only [true_and]
-        intro v h_v_vrel
+      · rfl
+      · intro v h_v_vrel
+        obtain ⟨x, hx⟩ := pick_fresh_constr (dom Γ ∪ fv b)
+        obtain ⟨hx_notin_dom_Γ, hx_notin_fv_b⟩ := Finset.notMem_union.mp hx
+        rw [subst_lemma (τ := τ₁) (x := ⟨x, hx_notin_dom_Γ⟩)
+                        ⟨h_γ_grel, hx_notin_fv_b, h_v_vrel⟩]
 
-        obtain ⟨x, hx⟩ := pick_fresh_class (dom Γ ∪ fv b)
-        obtain hx_and := Finset.notMem_union.mp hx
+        let γ' := γ[⟨x, hx_notin_dom_Γ⟩ ↦ v : τ₁]
+        have : γ' ∈ 𝒢⟦⟨(x, τ₁) :: Γ.1, ok.cons Γ.2 hx_notin_dom_Γ⟩⟧ := by
+          simp only [G_rel, Set.mem_setOf_eq]
+          exists γ; exists v
+        exact ih x ⟨hx_notin_dom_Γ, hx_notin_fv_b⟩ γ' this
+  | app h_syn_f h_syn_a ih_f ih_a =>
+    clear Γ t τ
+    rename_i Γ f τ₁ τ₂ a
 
-        rw [subst_lemma (τ := τ₁) (x := ⟨x, hx_and.1⟩)
-                        ⟨h_γ_grel, hx_and.2, h_v_vrel⟩]
-        suffices h_q : γ[⟨x, hx_and.1⟩ ↦ v : τ₁] ∈ 𝒢⟦⟨(x, τ₁) :: Γ.1, ok.cons Γ.2 hx_and.1⟩⟧
-        · apply ih
-          · exact h_q
-          · exact hx_and
-        simp only [G_rel, Set.mem_setOf_eq]
-        exists γ; exists v
-  | app =>
-    sorry
+    specialize (ih_f γ h_γ_grel)
+    specialize (ih_a γ h_γ_grel)
+
+    simp only [E_rel, Set.mem_setOf_eq] at ih_f ih_a ⊢
+
+
+
+    have h_syn_subst := typing.app ih_f.1 ih_a.1
+    constructor
+    exact h_syn_subst
+
+    obtain ⟨f', h_mstep_f', h_val_f'⟩ := normalization ih_f.1
+    obtain ⟨a', h_mstep_a', h_val_a'⟩ := normalization ih_a.1
+    have h_f'_vrel := ih_f.2 f' ⟨h_mstep_f', (value_irred h_val_f')⟩
+    have h_a'_vrel := ih_a.2 a' ⟨h_mstep_a', (value_irred h_val_a')⟩
+
+    simp only [V_rel, Set.mem_setOf_eq] at h_f'_vrel
+    obtain ⟨_, b, h_f'_eq_lam_b, h_b⟩ := h_f'_vrel
+    have h_res_erel := h_b a' h_a'_vrel
+    simp only [E_rel, Set.mem_setOf_eq] at h_res_erel
+    obtain ⟨_, h_res⟩ := h_res_erel
+
+    intro t'
+    specialize h_res t'
+    simp only [multi_subst_func]
+    suffices h_mstep : .app γ̂(f) γ̂(a) ⟶* (open₀ a' b)
+    · rw [please_save_me_QAQ h_mstep (t'' := t')]
+      exact h_res
+    have h_lc_subst_f := typing_regular ih_f.1
+    have h_lc_subst_a := typing_regular ih_a.1
+    exact app_reds (lc.app h_lc_subst_f h_lc_subst_a)
+                   ⟨h_mstep_f', h_f'_eq_lam_b⟩
+                   h_mstep_a'
 
 /--
 Lemma A (Corollary of Fundamental Property)
@@ -644,17 +770,16 @@ lemma A : (⬝ ⊢ t : τ) → (⬝ ⊨ t : τ) := by
 /--
 Lemma B (Adequacy)
 
-Semantically well-typed closed terms are safe.  If t is closed and ⬝ ⊨ t : τ,
-then safe(t).
+Semantically well-typed closed terms are safe.  If ⬝ ⊨ t : τ, then safe(t).
 -/
-lemma B : closed t ∧ (⬝ ⊨ t : τ) → safe t := by
-  rintro ⟨h_closed, h_sem⟩
-  simp [-irred, -and_imp] at h_sem
-  unfold safe
-  intro t' h_steps
+lemma B : (⬝ ⊨ t : τ) → safe t := by
+  intro h_sem
+  simp [-irred] at h_sem
+  obtain ⟨h_syn, h⟩ := h_sem
+  intro t' h_mstep
   by_cases h_irred : irred t'
   · left
-    have h_v : t' ∈ 𝒱⟦τ⟧ := h_sem t' ⟨h_closed, h_steps, h_irred⟩
+    have h_v : t' ∈ 𝒱⟦τ⟧ := h t' h_mstep h_irred
     exact V_rel_value h_v
   · right
     simp at h_irred
@@ -669,10 +794,7 @@ If ∅ ⊢ t : τ, then safe t.
 theorem type_safety : (⬝ ⊢ t : τ) → safe t := by
   intro h_syn
   have h_sem := A h_syn
-  have h_closed : closed t := by
-    have := typing_closed h_syn
-    simp_all
-  exact B ⟨h_closed, h_sem⟩
+  exact B h_sem
 
 
 /-!
@@ -729,10 +851,10 @@ example : ⟪λ Bool. if true then true else #0⟫ ∈ open_V_rel (.arr bool boo
     simp [open_E_rel, -irred, -and_imp]
     intro t'
     rw [please_save_me_QAQ (ite_reds_true h_lc) (t'' := t')]
-    rintro ⟨h_steps, h_irred⟩
-    cases h_steps with
+    intro ⟨h_mstep, h_irred⟩
+    cases h_mstep with
     | refl => simp [open_V_rel]
-    | trans h_cbv _ => cases h_cbv
+    | trans h_cbv _ => nomatch h_cbv
 
 
 /-! # Tests -/
