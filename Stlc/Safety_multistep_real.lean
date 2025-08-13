@@ -797,61 +797,51 @@ lemma ite_must_take_branch :
 lemma irred_ite_irred_guard : lc (.ite t₁ t₂ t₃) ∧ irred (.ite t₁ t₂ t₃) →
   irred t₁ := by
   intro ⟨h_lc, h_irred⟩
-  rw [irred] at h_irred ⊢
-  intro ⟨t₁', h_step⟩
+  rw [irred, not_exists] at h_irred ⊢
+  intro t₁' h_step
   cases h_lc
-  rename_i h_lc_t₁ h_lc_t₂ h_lc_t₃
+  rename_i _ h_lc_t₂ h_lc_t₃
   have := Cbv.ite h_step h_lc_t₂ h_lc_t₃
-  rw [not_exists] at h_irred
-  have := h_irred (.ite t₁' t₂ t₃)
-  contradiction
+  exact h_irred (.ite t₁' t₂ t₃) this
 
 lemma ite_steps_guard_steps : (t ⟶* t') →
-  (t = .ite t₁ t₂ t₃) ∧ (t' = .ite t₁' t₂ t₃) →
-  (t₁ ⟶* t₁') := by
+  (t = .ite t₁ t₂ t₃) ∧ (t' = .ite t₁' t₂ t₃) ∧ irred t' →
+  ∃ t₁'', (t₁ ⟶* t₁'') ∧ irred t₁'' := by
   intro h_mstep
   induction h_mstep generalizing t₁ t₁' with
   | refl h =>
-    intro ⟨_, _⟩
+    intro ⟨_, _, h_irred⟩
     subst_eqs
-    apply star.refl
-    cases h
-    assumption
+    exists t₁
+    constructor
+    · apply star.refl
+      cases h
+      assumption
+    · exact irred_ite_irred_guard ⟨h, h_irred⟩
   | trans h_step h_trans ih =>
     clear t t'
-    intro ⟨h_t_eq, h_t''_eq⟩
+    intro ⟨h_t_eq, h_t''_eq, h_irred⟩
     rename_i t t' t''
+    subst_eqs
 
     cases h_step with
     | ite h_step_t₁' _ _ =>
-      subst_eqs
       rename_i t₁'' _ _
-      have := ih (t₁ := t₁'') (t₁' := t₁') ⟨rfl, rfl⟩
-      apply star.trans h_step_t₁' this
+      have ⟨res, h_res, h_irred_res⟩ := ih (t₁ := t₁'') (t₁' := t₁') ⟨rfl, rfl, h_irred⟩
+      exists res
+      constructor
+      · exact star.trans h_step_t₁' h_res
+      · exact h_irred_res
     | ite_true =>
-      subst_eqs
-      cases h_trans with
-      | trans h_step_t' h_trans_t' =>
-
-        sorry
-    | _ => sorry
-
--- def exp (t : Tm) (p : t = .ite t₁ t₂ t₃) (p_i : ¬irred t₁) :
---   ∃ t₁', t₁ ⟶* t₁' ∧ irred t₁' := by
---   simp at p_i
---   have ⟨t₁', h₁⟩ := p_i
-
---   by_cases h : irred t₁'
---   · exists t₁'
---     constructor
---     · exact cbv_cbv_star h₁
---     · assumption
---   · let temp := Tm.ite t₁' t₂ t₃
---     have ⟨t₁'', h₂, hi₂⟩ := exp temp rfl h
---     exists t₁''
---     constructor
---     · apply star.trans h₁ h₂
---     · assumption
+      exists .T
+      constructor
+      · exact star.refl lc.T
+      · exact value_irred (value.T)
+    | ite_false =>
+      exists .F
+      constructor
+      · exact star.refl lc.F
+      · exact value_irred (value.F)
 
 lemma ite_steps_irred_guard_steps_irred : .ite t₁ t₂ t₃ ⟶* t' ∧ irred t' →
   ∃ t₁', t₁ ⟶* t₁' ∧ irred t₁' := by
@@ -860,12 +850,8 @@ lemma ite_steps_irred_guard_steps_irred : .ite t₁ t₂ t₃ ⟶* t' ∧ irred 
   -- Does ite t₁ t₂ t₃ get stuck in an ite form?
   by_cases h : ∃ t₁', t' = .ite t₁' t₂ t₃
   · obtain ⟨t₁', h_eq_t₁'⟩ := h
-    exists t₁'
-    subst h_eq_t₁'
-    constructor
-    · apply ite_steps_guard_steps (t₂ := t₂) (t₃ := t₃) (t₁ := t₁) (t₁' := t₁')
-                                  h_mstep ⟨rfl, rfl⟩
-    · apply irred_ite_irred_guard ⟨(cbv_star_regular h_mstep).2, h_irred⟩
+    exact ite_steps_guard_steps (t₂ := t₂) (t₃ := t₃) (t₁ := t₁) (t₁' := t₁') (t' := t')
+                                h_mstep ⟨rfl, h_eq_t₁', h_irred⟩
   · have := ite_must_take_branch h_mstep rfl h_irred h
     cases this
     · exists T
@@ -877,15 +863,110 @@ lemma ite_steps_irred_guard_steps_irred : .ite t₁ t₂ t₃ ⟶* t' ∧ irred 
       · assumption
       · apply value_irred (value.F)
 
-lemma app_steps_irred_func_steps_irred : .app t₁ t₂ ⟶* t' ∧ irred t' →
-  ∃ t₁', t₁ ⟶* t₁' ∧ irred t₁' := by
-  intro ⟨h_mstep, h_irred⟩
-  sorry
+lemma app_irred_func_irred : lc (.app t₁ t₂) ∧ irred (.app t₁ t₂) → irred t₁ := by
+  intro ⟨h_lc, h_irred⟩
+  rw [irred, not_exists] at h_irred ⊢
+  intro t₁' h_step
+  cases h_lc
+  rename_i _ h_lc_t₂
+  have := Cbv.app_1 h_step h_lc_t₂
+  exact h_irred (.app t₁' t₂) this
 
-lemma app_steps_irred_arg_steps_irred : .app t₁ t₂ ⟶* t' ∧ irred t' →
+lemma app_mstep_irred_func_mstep_irred : (t ⟶* t') →
+  (t = .app t₁ t₂) ∧ irred t' →
+  ∃ t₁', t₁ ⟶* t₁' ∧ irred t₁' := by
+  intro h_mstep
+  induction h_mstep generalizing t₁ with
+  | refl h_lc =>
+    intro ⟨_, h_irred⟩
+    subst_eqs
+    exists t₁
+    constructor
+    · apply star.refl
+      cases h_lc
+      assumption
+    · exact app_irred_func_irred ⟨h_lc, h_irred⟩
+  | trans h_step h_trans ih =>
+    clear t t'
+    rename_i t t' t''
+    intro ⟨h_t_eq, h_irred⟩
+    subst_eqs
+
+    cases h_step with
+    | reduce h_body h_val =>
+      rename_i t τ
+      exists (.abs τ t)
+      constructor
+      · exact star.refl (lc_abs_iff_body.mpr h_body)
+      · apply value_irred (value.abs h_body)
+    | app_1 h_step_t₁' h_lc_t₂ =>
+      rename_i t₁'
+      have ⟨res, h_step_res, h_irred_res⟩ := ih (t₁ := t₁') ⟨rfl, h_irred⟩
+      exists res
+      constructor
+      · exact star.trans h_step_t₁' h_step_res
+      · exact h_irred_res
+    | app_2 h_val_t₁ _ =>
+      exists t₁
+      constructor
+      · exact star.refl (value_regular h_val_t₁)
+      · exact value_irred h_val_t₁
+
+lemma app_irred_arg_irred : irred (.app t₁ t₂) ∧ value t₁ → irred t₂ := by
+  intro ⟨h_irred, h_val_t₁⟩
+  rw [irred, not_exists] at h_irred ⊢
+  intro t₂' h_step
+  have := Cbv.app_2 h_val_t₁ h_step
+  exact h_irred (.app t₁ t₂') this
+
+lemma app_steps_irred_arg_steps_irred : (t ⟶* t') →
+  (t = .app t₁ t₂) ∧ irred t' ∧ value t₁ →
   ∃ t₂', t₂ ⟶* t₂' ∧ irred t₂' := by
-  intro ⟨h_mstep, h_irred⟩
-  sorry
+  intro h_mstep
+
+  induction h_mstep generalizing t₂ with
+  | refl h_lc =>
+    intro ⟨_, _⟩
+    subst_eqs
+    exists t₂
+    constructor
+    · apply star.refl
+      cases h_lc
+      assumption
+    · apply app_irred_arg_irred
+      assumption
+  | trans h_step h_trans ih =>
+    clear t t'
+    rename_i t t' t''
+    intro ⟨h_eq, h_irred_t'', h_val_t₁⟩
+    subst_eqs
+
+    cases h_step with
+    | reduce _ h_val =>
+      -- If we are ready to apply the reduce rule, t₂ must have already been
+      -- a value.
+      exists t₂
+      constructor
+      · exact star.refl (value_regular h_val)
+      · exact value_irred h_val
+    | app_1 h_step_t₁' h_lc_t₂ =>
+      -- This is impossible, since we know t₁ is already a value, app_1 is no
+      -- way applicable.
+      rename_i t₁'
+      exfalso
+      have := value_irred h_val_t₁
+      rw [irred, not_exists] at this
+      exact this t₁' h_step_t₁'
+    | app_2 h_val_t₁ h_step_t₂' =>
+      -- We are in the stage of "keep applying the app_2 rule", then assemble
+      -- t₂ ⟶ t₂' with t₂' ⟶* res (the rest of the reduction sequence, from
+      -- the inductive hypothesis).
+      rename_i _ t₂'
+      have ⟨res, h_step_res, h_irred_res⟩ := ih (t₂ := t₂') ⟨rfl, h_irred_t'', h_val_t₁⟩
+      exists res
+      constructor
+      · exact star.trans h_step_t₂' h_step_res
+      · exact h_irred_res
 
 /--
 This lemma allows us to extract the midway of a reduction t ⟶* t' ∧ irred t',
@@ -1039,11 +1120,18 @@ lemma fundamental_property : (Γ ⊢ t : τ) → (Γ ⊨ t : τ) := by
     specialize (ih_a γ h_γ_grel)
 
     rw [E_rel, Set.mem_setOf_eq] at ih_f ih_a ⊢
-    intro t' h_mstep_irred_t'
+    intro t' ⟨h_mstep_t', h_irred_t'⟩
 
-    have ⟨f', h_mstep_irred_f'⟩ := app_steps_irred_func_steps_irred h_mstep_irred_t'
+    have ⟨f', h_mstep_irred_f'⟩ :=
+      app_mstep_irred_func_mstep_irred h_mstep_t' ⟨rfl, h_irred_t'⟩
     have h_f'_vrel := ih_f f' h_mstep_irred_f'
-    have ⟨a', h_mstep_irred_a'⟩ := app_steps_irred_arg_steps_irred h_mstep_irred_t'
+
+    have h_mstep_func := app_reds_func ⟨(cbv_star_regular h_mstep_t').1,
+                                        h_mstep_irred_f'.1⟩
+    have h_val_f' := V_rel_value h_f'_vrel
+    have := reds_midway ⟨h_mstep_t', h_irred_t'⟩ h_mstep_func
+    have ⟨a', h_mstep_irred_a'⟩ :=
+      app_steps_irred_arg_steps_irred this ⟨rfl, h_irred_t', h_val_f'⟩
     have h_a'_vrel := ih_a a' h_mstep_irred_a'
 
     have h_f'_vrel_copy := h_f'_vrel
@@ -1057,14 +1145,11 @@ lemma fundamental_property : (Γ ⊢ t : τ) → (Γ ⊨ t : τ) := by
     rw [E_rel, Set.mem_setOf_eq] at h_res_erel
     specialize h_res_erel t'
 
-    rw [multi_subst_func] at h_mstep_irred_t'
+    rw [multi_subst_func] at h_mstep_t'
     suffices h_q : .app γ̂(f) γ̂(a) ⟶* open₀ a' b
-    · exact h_res_erel ⟨reds_midway h_mstep_irred_t' h_q,
-                        h_mstep_irred_t'.2⟩
+    · exact h_res_erel ⟨reds_midway ⟨h_mstep_t', h_irred_t'⟩ h_q,
+                        h_irred_t'⟩
 
-    have h_mstep_func := app_reds_func ⟨(cbv_star_regular h_mstep_irred_t'.1).1,
-                                        h_mstep_irred_f'.1⟩
-    have h_val_f' := V_rel_value h_f'_vrel
     have h_mstep_arg := app_reds_arg ⟨(cbv_star_regular h_mstep_func).2,
                                       h_mstep_irred_a'.1,
                                       h_val_f'⟩
