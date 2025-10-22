@@ -36,7 +36,7 @@ def Tm.subst (u : Tm) (x : ℕ) : Tm → Tm
   | .bvar i => .bvar i
   | .fvar y => if x = y then u else (.fvar y)
   | .app t₁ t₂ => .app (subst u x t₁) (subst u x t₂)
-  | .abs τ t => .abs τ (subst u x t)
+  | .abs τ b => .abs τ (subst u x b)
   | .T => .T
   | .F => .F
   | .ite t₁ t₂ t₃ => .ite (subst u x t₁)

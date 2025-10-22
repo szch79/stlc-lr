@@ -36,7 +36,7 @@ def var_opening (k : ℕ) (x : ℕ) : Tm → Tm
   | .bvar i => if i = k then (.fvar x) else (.bvar i)
   | .fvar y => .fvar y
   | .app t₁ t₂ => .app (var_opening k x t₁) (var_opening k x t₂)
-  | .abs τ t => .abs τ (var_opening (k + 1) x t)
+  | .abs τ b => .abs τ (var_opening (k + 1) x b)
   | .T => .T
   | .F => .F
   | .ite t₁ t₂ t₃ => .ite (var_opening k x t₁)
@@ -317,16 +317,7 @@ lemma close_var_fv : fv (v_close₀ x t) = fv t \ {x} := by
     simp
     tauto
 
-lemma subst_lc : lc t ∧ lc u → lc (subst u x t) := by
-  -- needed
-  sorry
-
 lemma subst_body : body t ∧ lc u → body (subst u x t) := sorry
-
-lemma subst_open_var : x ≠ y ∧ lc u →
-  subst u x (v_open₀ y t) = v_open₀ y (subst u x t) := sorry
-lemma subst_close_var : x ≠ y ∧ y # u →
-  subst u x (v_close₀ y t) = v_close₀ y (subst u x t) := sorry
 
 lemma pick_fresh (L : Finset ℕ) : ∃ x, x ∉ L := by
   exact Finset.exists_notMem L
@@ -445,7 +436,6 @@ Here, since we respect the original definition in the paper when defining
 variable opening, we have to prove this lemma manually.
 -/
 lemma var_opening_eq_opening : var_opening k x t = opening k (.fvar x) t := by
-  -- Need stronger IH for the abs case.
   induction t generalizing k with
   | _ => simp_all
 
@@ -480,19 +470,6 @@ lemma subst_intro : x # t → open₀ u t = subst u x (v_open₀ x t) := by
     · exact ih₁ hx_fresh_t.1 k
     · exact ih₂ hx_fresh_t.2.1 k
     · exact ih₃ hx_fresh_t.2.2 k
-
-lemma open_lc : body t ∧ lc u → lc (open₀ u t) := by
-  intro ⟨h_body_t, h_lc_u⟩
-  rw [body] at h_body_t
-  have ⟨L, h_L⟩ := h_body_t
-  have ⟨x, hx⟩ := pick_fresh (L ∪ fv t)
-  have hx_and := Finset.notMem_union.mp hx
-  have := subst_intro (u := u) hx_and.2
-  rw [this]
-  apply subst_lc
-  constructor
-  · exact h_L x hx_and.1
-  · assumption
 
 /--
 Auxiliary lemma for proving `open_rec_lc`.
@@ -550,7 +527,7 @@ Substitution distributes over opening. (p. 12)
   [u/x](tᵛ) ≡ ([u/x]t)^([u/x]v)
 -/
 lemma subst_open :
-  lc u → subst u x (open₀ v t) = open₀ (subst u x v) (subst u x t) := by
+  lc u → [u//x](open₀ v t) = open₀ [u//x](v) [u//x](t) := by
   unfold open₀
   generalize 0 = k
   induction t generalizing k with
@@ -568,5 +545,55 @@ lemma close_var_rename :
   y # t → v_close₀ x t = v_close₀ y (subst (.fvar y) x t) := sorry
 lemma subst_as_close_open :
   subst u x t = open₀ u (v_close₀ x t) := sorry
+
+lemma subst_close_var : x ≠ y ∧ y # u →
+  subst u x (v_close₀ y t) = v_close₀ y (subst u x t) := sorry
+
+lemma subst_open_var : x ≠ y ∧ lc u →
+  subst u x (v_open₀ y t) = v_open₀ y (subst u x t) := by
+  intro ⟨h_neq, h_lc_u⟩
+  rw [v_open₀]
+  simp [var_opening_eq_opening]
+  rw [←open₀]
+  rw [subst_open h_lc_u (t := t) (v := .fvar y) (x := x)]
+  simp [h_neq]
+
+lemma subst_lc : lc t ∧ lc u → lc [u//x](t) := by
+  intro ⟨h_lc_t, h_lc_u⟩
+  induction h_lc_t with
+  | T | F =>
+    rw [subst]
+    first | exact lc.T | exact lc.F
+  | var =>
+    rw [subst]
+    split_ifs
+    · assumption
+    · exact lc.var
+  | abs L h ih =>
+    rw [subst]
+    apply lc.abs (L := {x} ∪ L)
+    intro y hy
+    have ⟨hy_notin_x, hy_notin_L⟩ := Finset.notMem_union.mp hy
+    rw [Finset.mem_singleton] at hy_notin_x
+    rw [←subst_open_var ⟨Ne.symm hy_notin_x, h_lc_u⟩]
+    exact ih y hy_notin_L
+  | app _ _ ih₁ ih₂
+  | ite _ _ _ ih₁ ih₂ ih₃ =>
+    rw [subst]
+    first | exact lc.ite ih₁ ih₂ ih₃
+          | exact lc.app ih₁ ih₂
+
+lemma open_lc : body t ∧ lc u → lc (open₀ u t) := by
+  intro ⟨h_body_t, h_lc_u⟩
+  rw [body] at h_body_t
+  have ⟨L, h_L⟩ := h_body_t
+  have ⟨x, hx⟩ := pick_fresh (L ∪ fv t)
+  have hx_and := Finset.notMem_union.mp hx
+  have := subst_intro (u := u) hx_and.2
+  rw [this]
+  apply subst_lc
+  constructor
+  · exact h_L x hx_and.1
+  · assumption
 
 end Tm

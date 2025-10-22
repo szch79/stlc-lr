@@ -519,11 +519,6 @@ lemma open_fv : fv (open₀ u t) ⊆ fv u ∪ fv t := by
           apply Finset.mem_union_right
           exact Finset.mem_union_right _ ht₃
 
--- lemma open_term_closed : closed u ∧ closed t → closed (open₀ u t) := by
---   rintro ⟨h_closed_u, h_closed_t⟩
---   have := open_fv (u := u) (t := t)
---   simp_all
-
 /-! # Silly Lemmas Thanks to Small-Step Semantics -/
 
 lemma ite_reds : lc (.ite t₁ t₂ t₃) ∧ (t₁ ⟶* t₁') →
@@ -807,15 +802,15 @@ lemma ite_steps_guard_steps : (t ⟶* t') →
   ∃ t₁'', (t₁ ⟶* t₁'') ∧ irred t₁'' := by
   intro h_mstep
   induction h_mstep generalizing t₁ t₁' with
-  | refl h =>
+  | refl h_lc =>
     intro ⟨_, _, h_irred⟩
     subst_eqs
     exists t₁
     constructor
     · apply star.refl
-      cases h
+      cases h_lc
       assumption
-    · exact irred_ite_irred_guard ⟨h, h_irred⟩
+    · exact irred_ite_irred_guard ⟨h_lc, h_irred⟩
   | trans h_step h_trans ih =>
     clear t t'
     intro ⟨h_t_eq, h_t''_eq, h_irred⟩

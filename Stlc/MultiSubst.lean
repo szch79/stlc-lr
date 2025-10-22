@@ -78,7 +78,7 @@ def Tm.multi_subst_func {L : Finset ℕ} (γ : L → Tm) : Tm → Tm
   | .bvar i => .bvar i
   | .fvar x => if h : x ∈ L then γ ⟨x, h⟩ else (.fvar x)
   | .app t₁ t₂ => .app (multi_subst_func γ t₁) (multi_subst_func γ t₂)
-  | .abs τ t' => abs τ (multi_subst_func γ t')
+  | .abs τ b => abs τ (multi_subst_func γ b)
   | .T => .T
   | .F => .F
   | .ite t₁ t₂ t₃ => ite (multi_subst_func γ t₁)

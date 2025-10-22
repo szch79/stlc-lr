@@ -205,14 +205,6 @@ formedness of terms.
 --       · exact ih₂.1
 --     · exact ih₂.2
 
-lemma cbv_closed : (t ⟶ t') → closed t ∧ closed t' := by
-  intro h_cbv
-  induction h_cbv with
-  | reduce h_body_t' h_val_u =>
-
-    sorry
-  | _ => sorry
-
 /--
 Confluence of β-reduction
 -/
