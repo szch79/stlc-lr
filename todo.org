@@ -1,3 +1,0 @@
-* TODOs
-
-1. Move openclosing to stlc, and rename stlc to basic
